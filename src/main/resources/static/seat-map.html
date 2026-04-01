@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seat Map - Lock Kiya Jaye</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        surface: '#141414',
+                        card: '#1f1f1f',
+                        border: '#2a2a2a',
+                        accent: '#7c3aed',
+                        'accent-hover': '#6d28d9',
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/css">
+        body {
+            background-color: #0a0a0a;
+            color: white;
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+        }
+        .text-secondary { color: #a1a1aa; }
+        .text-muted { color: #52525b; }
+        .card-surface { 
+            background-color: #141414;
+            border: 1px solid #2a2a2a;
+            border-radius: 0.75rem;
+        }
+        .btn-radius { border-radius: 0.5rem; }
+        
+        .seat {
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            user-select: none;
+        }
+
+        .seat-available { background-color: #16a34a; }
+        .seat-booked { background-color: #dc2626; cursor: not-allowed; }
+        .seat-waitlisted { background-color: #d97706; }
+        .seat-selected { 
+            background-color: #7c3aed; 
+            ring: 2px;
+            ring-color: white;
+            transform: scale(1.1);
+        }
+
+        @keyframes ring-flash {
+            0% { transform: scale(1); ring: 0px white; }
+            50% { transform: scale(1.15); box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.8); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0px rgba(255, 255, 255, 0); }
+        }
+        .flash-update {
+            animation: ring-flash 1s ease-out;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            padding: 1rem 1.5rem;
+            border-radius: 0.75rem;
+            z-index: 100;
+            display: none;
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+    </style>
+    <script>
+        function getUserFromToken() {
+            const t = sessionStorage.getItem('authToken');
+            if (!t) return null;
+            try {
+                const base64Url = t.split('.')[1];
+                const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+                const jsonPayload = decodeURIComponent(window.atob(base64).split('').map(function(c) {
+                    return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+                }).join(''));
+                return JSON.parse(jsonPayload);
+            } catch (e) { return null; }
+        }
+
+        function logout() {
+            sessionStorage.clear();
+            window.location.replace('index.html');
+        }
+
+        // Auth Guard
+        (function() {
+            if (!sessionStorage.getItem('authToken')) {
+                window.location.replace('index.html');
+            }
+        })();
+    </script>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Reusable Navbar -->
+    <nav class="bg-[#0a0a0a] border-b border-border py-4 px-8 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-12">
+                <a href="index.html" class="text-xl font-bold tracking-tight text-white leading-none">Lock Kiya Jaye</a>
+                <div class="hidden md:flex items-center gap-8">
+                    <a href="events.html" class="text-sm font-semibold text-secondary hover:text-white transition-colors pb-1">Events</a>
+                    <a href="my-bookings.html" class="text-sm font-semibold text-secondary hover:text-white transition-colors pb-1">My Bookings</a>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-6">
+                <div id="user-profile" class="flex items-center gap-3">
+                    <span id="user-name" class="text-sm font-medium text-white hidden sm:inline"></span>
+                    <div id="user-avatar" class="w-8 h-8 rounded-full bg-accent flex items-center justify-center text-xs font-bold text-white uppercase">
+                    </div>
+                </div>
+                <button onclick="logout()" class="text-sm font-semibold text-secondary hover:text-white transition-colors">Logout</button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="flex-grow max-w-7xl mx-auto w-full px-8 py-10 grid grid-cols-1 md:grid-cols-12 gap-10">
+        
+        <!-- Left: Seat Map -->
+        <div class="md:col-span-8 flex flex-col">
+            <div class="flex items-center justify-between mb-8">
+                <div class="flex items-center gap-2">
+                    <h2 class="text-2xl font-bold">Select Your Seats</h2>
+                    <div id="conn-indicator" class="w-2 h-2 rounded-full bg-gray-500" title="Disconnected"></div>
+                </div>
+                <div class="px-8 py-2 border border-border rounded-full text-[10px] uppercase tracking-widest font-bold text-muted bg-[#141414]">
+                    STAGE
+                </div>
+            </div>
+
+            <!-- Seat Canvas -->
+            <div class="bg-[#141414] border border-border rounded-xl p-10 overflow-auto flex justify-center items-center min-h-[400px]">
+                <div id="seat-grid" class="grid items-center gap-3">
+                    <!-- Seats injected by JS -->
+                </div>
+            </div>
+
+            <!-- Legend -->
+            <div class="flex items-center justify-center gap-8 mt-8 text-xs font-medium text-secondary">
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded bg-[#16a34a]"></div>
+                    <span>Available</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded bg-[#dc2626]"></div>
+                    <span>Booked</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded bg-[#d97706]"></div>
+                    <span>Waitlisted</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded bg-[#7c3aed]"></div>
+                    <span>Selected</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Booking Panel -->
+        <div class="md:col-span-4 flex flex-col gap-6">
+            <div class="card-surface p-6">
+                <h3 id="panel-event-name" class="text-xl font-bold mb-2">Loading...</h3>
+                <p id="panel-event-venue" class="text-sm text-secondary mb-1"></p>
+                <p id="panel-event-date" class="text-xs text-muted mb-6"></p>
+
+                <div class="flex items-baseline gap-2 mb-8">
+                    <span id="available-count" class="text-4xl font-extrabold">--</span>
+                    <span class="text-secondary font-medium uppercase text-xs tracking-tight">seats available</span>
+                </div>
+
+                <div id="booking-selection" class="hidden animate-in fade-in slide-in-from-bottom-2 duration-300">
+                    <div class="border-t border-border pt-6 mb-8">
+                        <div class="flex justify-between items-center mb-4">
+                            <div>
+                                <p class="text-[10px] font-bold text-muted uppercase tracking-wider">Selected Seat</p>
+                                <p id="selected-seat-label" class="text-xl font-bold text-white"></p>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-[10px] font-bold text-muted uppercase tracking-wider">Price</p>
+                                <p id="selected-seat-price" class="text-xl font-bold text-white"></p>
+                            </div>
+                        </div>
+                    </div>
+                    <button id="book-btn" onclick="bookNow()" class="w-full bg-accent hover:bg-accent-hover text-white py-4 btn-radius font-bold text-lg transition-all shadow-lg active:scale-[0.98]">
+                        Book Now
+                    </button>
+                </div>
+
+                <div id="no-selection" class="bg-border/30 rounded-lg p-6 text-center">
+                    <p class="text-sm text-muted font-medium">Please select a seat from the map to proceed with booking.</p>
+                </div>
+
+                <!-- Waitlist Notice -->
+                <div id="waitlist-panel" class="hidden mt-6 bg-amber-500/10 border border-amber-500/20 rounded-lg p-5">
+                    <div class="flex items-center gap-2 text-amber-500 font-bold text-sm mb-3">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
+                        You're on the waitlist!
+                    </div>
+                    <p class="text-xs text-amber-500/80 mb-4">You are at position <span id="waitlist-pos" class="font-bold text-amber-500">X</span>. Save your fairness token for verification:</p>
+                    <div class="flex gap-2">
+                        <div id="waitlist-token" class="flex-grow bg-[#0a0a0a] border border-amber-500/20 p-2 rounded text-[10px] font-mono text-amber-200 overflow-hidden whitespace-nowrap overflow-ellipsis">
+                        </div>
+                        <button onclick="copyToken()" class="text-[10px] font-bold text-amber-500 hover:text-amber-400 bg-amber-500/20 px-3 rounded uppercase">Copy</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Toasts -->
+    <div id="toast-success" class="toast bg-green-600 text-white font-bold shadow-2xl">
+        Seat booked! Check My Bookings.
+    </div>
+    <div id="toast-error" class="toast bg-red-600 text-white font-bold shadow-2xl">
+        Error occurred.
+    </div>
+
+    <script>
+        const sampleEvents = [
+            { id: 1, name: "Arijit Singh Live", venue: "Jio World Garden, Mumbai", date: "Oct 25, 2024", category: "CONCERT", price: "₹2,499" },
+            { id: 2, name: "IPL: MI vs RCB", venue: "MCA Stadium, Pune", date: "Oct 28, 2024", category: "CRICKET", price: "₹1,800" },
+            { id: 3, name: "Zakir Khan Comedy", venue: "Talkatora Stadium, Delhi", date: "Nov 02, 2024", category: "COMEDY", price: "₹999" },
+            { id: 4, name: "Coldplay India Tour", venue: "DY Patil Stadium, Bangalore", date: "Jan 18, 2025", category: "CONCERT", price: "₹6,500" },
+            { id: 5, name: "WWE Live", venue: "Nehru Stadium, Chennai", date: "Nov 15, 2024", category: "SPORTS", price: "₹3,200" },
+            { id: 6, name: "EDM Night", venue: "Hitex Ground, Hyderabad", date: "Dec 05, 2024", category: "CONCERT", price: "₹1,200" }
+        ];
+
+        let selectedSeatId = null;
+        let stompClient = null;
+        const currentEventId = sessionStorage.getItem('selectedEventId') || 1;
+        const authToken = sessionStorage.getItem('authToken');
+
+        function initPage() {
+            const user = getUserFromToken();
+            if (user) {
+                document.getElementById('user-name').textContent = user.name || user.email;
+                const initials = (user.name || user.email).split(' ').map(n => n[0]).join('').slice(0, 2);
+                document.getElementById('user-avatar').textContent = initials;
+            }
+
+            const event = sampleEvents.find(e => e.id == currentEventId) || sampleEvents[0];
+            document.getElementById('panel-event-name').textContent = event.name;
+            document.getElementById('panel-event-venue').textContent = event.venue;
+            document.getElementById('panel-event-date').textContent = event.date;
+
+            fetchSeats();
+            connectWebSocket();
+        }
+
+        async function fetchSeats() {
+            try {
+                const res = await fetch(`http://localhost:8080/api/events/${currentEventId}/seats`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const seats = await res.json();
+                renderSeats(seats);
+            } catch (e) {
+                showToast('toast-error', 'Failed to load seats.');
+            }
+        }
+
+        function renderSeats(seats) {
+            const grid = document.getElementById('seat-grid');
+            const cols = Math.ceil(Math.sqrt(seats.length));
+            grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+            
+            grid.innerHTML = seats.map(s => {
+                let statusClass = 'seat-available';
+                if (s.status === 'BOOKED') statusClass = 'seat-booked';
+                if (s.status === 'WAITLISTED') statusClass = 'seat-waitlisted';
+                if (selectedSeatId == s.id) statusClass = 'seat-selected';
+
+                return `
+                    <div id="seat-${s.id}" 
+                         onclick="selectSeat('${s.id}', '${s.seatNumber}', '${s.status}')"
+                         class="seat ${statusClass} ${selectedSeatId == s.id ? 'shake-little' : ''}"
+                         data-id="${s.id}" data-status="${s.status}">
+                        ${s.seatNumber}
+                    </div>
+                `;
+            }).join('');
+
+            updateAvailableCount(seats);
+        }
+
+        function updateAvailableCount(seats) {
+            const count = seats.filter(s => s.status === 'AVAILABLE').length;
+            document.getElementById('available-count').textContent = count;
+        }
+
+        function selectSeat(id, label, status) {
+            if (status === 'BOOKED') return;
+            
+            // Toggle selection
+            if (selectedSeatId == id) {
+                selectedSeatId = null;
+            } else {
+                selectedSeatId = id;
+            }
+
+            document.querySelectorAll('.seat').forEach(el => {
+                const sId = el.getAttribute('data-id');
+                const sStatus = el.getAttribute('data-status');
+                el.classList.remove('seat-selected');
+                if (sId == selectedSeatId) {
+                    el.classList.add('seat-selected');
+                }
+            });
+
+            if (selectedSeatId) {
+                const event = sampleEvents.find(e => e.id == currentEventId);
+                document.getElementById('no-selection').classList.add('hidden');
+                document.getElementById('booking-selection').classList.remove('hidden');
+                document.getElementById('selected-seat-label').textContent = label;
+                document.getElementById('selected-seat-price').textContent = event.price;
+                document.getElementById('waitlist-panel').classList.add('hidden');
+            } else {
+                document.getElementById('no-selection').classList.remove('hidden');
+                document.getElementById('booking-selection').classList.add('hidden');
+            }
+        }
+
+        async function bookNow() {
+            if (!selectedSeatId) return;
+            const btn = document.getElementById('book-btn');
+            btn.disabled = true;
+            btn.textContent = 'Processing...';
+
+            try {
+                const res = await fetch('http://localhost:8080/api/bookings', {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify({
+                        seatId: selectedSeatId,
+                        eventId: currentEventId,
+                        idempotencyKey: crypto.randomUUID()
+                    })
+                });
+                
+                const data = await res.json();
+                
+                if (data.status === 'CONFIRMED' || data.status === 'BOOKED') {
+                    showToast('toast-success');
+                    selectedSeatId = null;
+                    document.getElementById('no-selection').classList.remove('hidden');
+                    document.getElementById('booking-selection').classList.add('hidden');
+                } else if (data.status === 'WAITLISTED') {
+                    // Save token for fairness verification later
+                    sessionStorage.setItem('positionToken_' + selectedSeatId, data.positionToken);
+                    
+                    document.getElementById('waitlist-panel').classList.remove('hidden');
+                    document.getElementById('waitlist-pos').textContent = data.waitlistPosition;
+                    document.getElementById('waitlist-token').textContent = data.positionToken;
+                    document.getElementById('book-btn').textContent = 'Currently Waitlisted';
+                } else {
+                    showToast('toast-error', data.message || 'Booking failed');
+                }
+            } catch (e) {
+                showToast('toast-error', 'Server error');
+            } finally {
+                btn.disabled = false;
+                if (!document.getElementById('waitlist-panel').classList.contains('hidden')) {
+                     btn.textContent = 'Join Waitlist Again?';
+                } else {
+                     btn.textContent = 'Book Now';
+                }
+            }
+        }
+
+        function connectWebSocket() {
+            const socket = new SockJS('http://localhost:8080/ws');
+            stompClient = Stomp.over(socket);
+            stompClient.debug = null; // Quiet logs
+            
+            stompClient.connect({ Authorization: 'Bearer ' + authToken }, function (frame) {
+                document.getElementById('conn-indicator').className = 'w-2 h-2 rounded-full bg-green-500';
+                document.getElementById('conn-indicator').title = 'Connected';
+                
+                stompClient.subscribe(`/topic/seats/${currentEventId}`, function (message) {
+                    const update = JSON.parse(message.body);
+                    handleSeatUpdate(update);
+                });
+            }, function (error) {
+                document.getElementById('conn-indicator').className = 'w-2 h-2 rounded-full bg-red-500';
+                setTimeout(connectWebSocket, 5000); // Reconnect
+            });
+        }
+
+        function handleSeatUpdate(update) {
+            const seatEl = document.getElementById(`seat-${update.seatId}`);
+            if (seatEl) {
+                // Flash animation
+                seatEl.classList.add('flash-update');
+                setTimeout(() => seatEl.classList.remove('flash-update'), 1000);
+
+                // Update status and color
+                seatEl.setAttribute('data-status', update.status);
+                seatEl.classList.remove('seat-available', 'seat-booked', 'seat-waitlisted');
+                if (update.status === 'AVAILABLE') seatEl.classList.add('seat-available');
+                else if (update.status === 'BOOKED') seatEl.classList.add('seat-booked');
+                else seatEl.classList.add('seat-waitlisted');
+
+                // If currently selected seat was just booked by someone else, deselect it
+                if (selectedSeatId == update.seatId && update.status !== 'AVAILABLE') {
+                    selectedSeatId = null;
+                    document.getElementById('no-selection').classList.remove('hidden');
+                    document.getElementById('booking-selection').classList.add('hidden');
+                }
+            }
+            
+            // Recalculate available count (simple way: fetch again or iterate DOM)
+            const availableCount = document.querySelectorAll('.seat-available').length;
+            document.getElementById('available-count').textContent = availableCount;
+        }
+
+        function showToast(id, msg) {
+            const el = document.getElementById(id);
+            if (msg) el.textContent = msg;
+            el.style.display = 'block';
+            setTimeout(() => { el.style.display = 'none'; }, 4000);
+        }
+
+        function copyToken() {
+            const text = document.getElementById('waitlist-token').textContent;
+            navigator.clipboard.writeText(text);
+            const btn = document.querySelector('#waitlist-panel button');
+            const old = btn.textContent;
+            btn.textContent = 'Copied!';
+            setTimeout(() => btn.textContent = old, 1500);
+        }
+
+        document.addEventListener('DOMContentLoaded', initPage);
+    </script>
+</body>
+</html>

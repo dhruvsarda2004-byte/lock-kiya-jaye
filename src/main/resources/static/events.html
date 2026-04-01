@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Events - Lock Kiya Jaye</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        surface: '#141414',
+                        card: '#1f1f1f',
+                        border: '#2a2a2a',
+                        accent: '#7c3aed',
+                        'accent-hover': '#6d28d9',
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/css">
+        body {
+            background-color: #0a0a0a;
+            color: white;
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+        }
+        .text-secondary { color: #a1a1aa; }
+        .text-muted { color: #52525b; }
+        .card-surface { 
+            background-color: #141414;
+            border: 1px solid #2a2a2a;
+            border-radius: 0.75rem;
+            transition: all 0.2s ease;
+        }
+        .card-surface:hover {
+            background-color: #1f1f1f;
+            transform: translateY(-4px);
+        }
+        .btn-radius { border-radius: 0.5rem; }
+        .nav-link-active {
+            border-bottom: 2px solid #7c3aed;
+        }
+    </style>
+    <script>
+        function getUserFromToken() {
+            const t = sessionStorage.getItem('authToken');
+            if (!t) return null;
+            try {
+                // Decode payload part of JWT
+                const base64Url = t.split('.')[1];
+                const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+                const jsonPayload = decodeURIComponent(window.atob(base64).split('').map(function(c) {
+                    return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+                }).join(''));
+
+                return JSON.parse(jsonPayload);
+            } catch (e) {
+                console.error("Token decoding failed", e);
+                return null;
+            }
+        }
+
+        function logout() {
+            sessionStorage.clear();
+            window.location.replace('index.html');
+        }
+
+        // Auth Guard
+        (function() {
+            if (!sessionStorage.getItem('authToken')) {
+                window.location.replace('index.html');
+            }
+        })();
+    </script>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Reusable Navbar -->
+    <nav class="bg-[#0a0a0a] border-b border-border py-4 px-8 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-12">
+                <a href="index.html" class="text-xl font-bold tracking-tight text-white leading-none">Lock Kiya Jaye</a>
+                <div class="hidden md:flex items-center gap-8">
+                    <a href="events.html" class="text-sm font-semibold text-white nav-link-active pb-1">Events</a>
+                    <a href="my-bookings.html" class="text-sm font-semibold text-secondary hover:text-white transition-colors pb-1">My Bookings</a>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-6">
+                <div id="user-profile" class="flex items-center gap-3">
+                    <span id="user-name" class="text-sm font-medium text-white hidden sm:inline"></span>
+                    <div id="user-avatar" class="w-8 h-8 rounded-full bg-accent flex items-center justify-center text-xs font-bold text-white uppercase">
+                    </div>
+                </div>
+                <button onclick="logout()" class="text-sm font-semibold text-secondary hover:text-white transition-colors">Logout</button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Page Content -->
+    <main class="flex-grow max-w-7xl mx-auto w-full px-8 py-12">
+        <div class="flex items-center gap-3 mb-10">
+            <h2 class="text-3xl font-bold tracking-tight">Upcoming Events</h2>
+            <span id="event-count-badge" class="bg-border text-secondary text-xs font-bold px-2 py-1 rounded-full">6</span>
+        </div>
+
+        <!-- Events Grid -->
+        <div id="events-grid" class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <!-- Cards injected by JS -->
+        </div>
+    </main>
+
+    <script>
+        const sampleEvents = [
+            { id: 1, name: "Arijit Singh Live", venue: "Jio World Garden, Mumbai", date: "Oct 25, 2024", category: "CONCERT", price: "₹2,499", totalSeats: 500, availableSeats: 120 },
+            { id: 2, name: "IPL: MI vs RCB", venue: "MCA Stadium, Pune", date: "Oct 28, 2024", category: "CRICKET", price: "₹1,800", totalSeats: 1000, availableSeats: 8 },
+            { id: 3, name: "Zakir Khan Comedy", venue: "Talkatora Stadium, Delhi", date: "Nov 02, 2024", category: "COMEDY", price: "₹999", totalSeats: 200, availableSeats: 0 },
+            { id: 4, name: "Coldplay India Tour", venue: "DY Patil Stadium, Bangalore", date: "Jan 18, 2025", category: "CONCERT", price: "₹6,500", totalSeats: 5000, availableSeats: 450 },
+            { id: 5, name: "WWE Live", venue: "Nehru Stadium, Chennai", date: "Nov 15, 2024", category: "SPORTS", price: "₹3,200", totalSeats: 800, availableSeats: 25 },
+            { id: 6, name: "EDM Night", venue: "Hitex Ground, Hyderabad", date: "Dec 05, 2024", category: "CONCERT", price: "₹1,200", totalSeats: 300, availableSeats: 45 }
+        ];
+
+        function renderEvents() {
+            const grid = document.getElementById('events-grid');
+            grid.innerHTML = sampleEvents.map(event => {
+                let statusColor = 'text-green-500';
+                let statusBg = 'bg-green-500/10';
+                let statusText = `${event.availableSeats} seats left`;
+
+                if (event.availableSeats === 0) {
+                    statusColor = 'text-red-500';
+                    statusBg = 'bg-red-500/10';
+                    statusText = 'SOLD OUT';
+                } else if (event.availableSeats <= 10) {
+                    statusColor = 'text-amber-500';
+                    statusBg = 'bg-amber-500/10';
+                    statusText = `Only ${event.availableSeats} left!`;
+                }
+
+                return `
+                    <div onclick="selectEvent(${event.id})" class="card-surface p-6 cursor-pointer flex flex-col gap-4">
+                        <div class="flex justify-between items-start">
+                            <span class="text-[10px] font-bold tracking-widest text-muted uppercase">${event.category}</span>
+                        </div>
+                        <div>
+                            <h3 class="text-xl font-bold text-white mb-1">${event.name}</h3>
+                            <p class="text-secondary text-sm font-medium">${event.venue}</p>
+                            <p class="text-muted text-xs mt-1">${event.date}</p>
+                        </div>
+                        <div class="mt-auto pt-6 flex items-center justify-between">
+                            <span class="px-2.5 py-1 rounded-md text-[11px] font-bold uppercase ${statusBg} ${statusColor}">
+                                ${statusText}
+                            </span>
+                            <span class="text-white font-bold">${event.price}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function selectEvent(id) {
+            sessionStorage.setItem('selectedEventId', id);
+            window.location.href = 'seat-map.html';
+        }
+
+        // Initialize Page
+        document.addEventListener('DOMContentLoaded', () => {
+            const user = getUserFromToken();
+            if (user) {
+                document.getElementById('user-name').textContent = user.name || user.email;
+                if (user.name) {
+                    const initials = user.name.split(' ').map(n => n[0]).join('').slice(0, 2);
+                    document.getElementById('user-avatar').textContent = initials;
+                } else {
+                    document.getElementById('user-avatar').textContent = user.email[0];
+                }
+            }
+            renderEvents();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Bookings - Lock Kiya Jaye</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        surface: '#141414',
+                        card: '#1f1f1f',
+                        border: '#2a2a2a',
+                        accent: '#7c3aed',
+                        'accent-hover': '#6d28d9',
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/css">
+        body {
+            background-color: #0a0a0a;
+            color: white;
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+        }
+        .text-secondary { color: #a1a1aa; }
+        .text-muted { color: #52525b; }
+        .card-surface { 
+            background-color: #141414;
+            border: 1px solid #2a2a2a;
+            border-radius: 0.75rem;
+        }
+        .btn-radius { border-radius: 0.5rem; }
+        .nav-link-active {
+            border-bottom: 2px solid #7c3aed;
+        }
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            padding: 1rem 1.5rem;
+            border-radius: 0.75rem;
+            z-index: 100;
+            display: none;
+        }
+    </style>
+    <script>
+        const sampleEvents = [
+            { id: 1, name: "Arijit Singh Live" },
+            { id: 2, name: "IPL: MI vs RCB" },
+            { id: 3, name: "Zakir Khan Comedy" },
+            { id: 4, name: "Coldplay India Tour" },
+            { id: 5, name: "WWE Live" },
+            { id: 6, name: "EDM Night" }
+        ];
+
+        function getUserFromToken() {
+            const t = sessionStorage.getItem('authToken');
+            if (!t) return null;
+            try {
+                const base64Url = t.split('.')[1];
+                const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+                const jsonPayload = decodeURIComponent(window.atob(base64).split('').map(function(c) {
+                    return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+                }).join(''));
+                return JSON.parse(jsonPayload);
+            } catch (e) { return null; }
+        }
+
+        function logout() {
+            sessionStorage.clear();
+            window.location.replace('index.html');
+        }
+
+        (function() {
+            if (!sessionStorage.getItem('authToken')) {
+                window.location.replace('index.html');
+            }
+        })();
+    </script>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <nav class="bg-[#0a0a0a] border-b border-border py-4 px-8 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-12">
+                <a href="index.html" class="text-xl font-bold tracking-tight text-white leading-none">Lock Kiya Jaye</a>
+                <div class="hidden md:flex items-center gap-8">
+                    <a href="events.html" class="text-sm font-semibold text-secondary hover:text-white transition-colors pb-1">Events</a>
+                    <a href="my-bookings.html" class="text-sm font-semibold text-white nav-link-active pb-1">My Bookings</a>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-6">
+                <div id="user-profile" class="flex items-center gap-3">
+                    <span id="user-name" class="text-sm font-medium text-white hidden sm:inline"></span>
+                    <div id="user-avatar" class="w-8 h-8 rounded-full bg-accent flex items-center justify-center text-xs font-bold text-white uppercase">
+                    </div>
+                </div>
+                <button onclick="logout()" class="text-sm font-semibold text-secondary hover:text-white transition-colors">Logout</button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="flex-grow max-w-4xl mx-auto w-full px-8 py-12">
+        <h2 class="text-3xl font-bold tracking-tight mb-10">My Bookings</h2>
+
+        <div id="bookings-list" class="space-y-6">
+            <!-- Bookings injected here -->
+            <div class="flex items-center justify-center py-20">
+                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-accent"></div>
+            </div>
+        </div>
+
+        <div id="empty-state" class="hidden text-center py-20">
+            <p class="text-secondary text-lg mb-6">No bookings yet.</p>
+            <a href="events.html" class="text-accent font-bold hover:underline">Browse events</a>
+        </div>
+    </main>
+
+    <div id="toast" class="toast bg-surface border border-border text-white shadow-2xl"></div>
+
+    <script>
+        const authToken = sessionStorage.getItem('authToken');
+        const user = getUserFromToken();
+
+        async function fetchBookings() {
+            if (!user) return;
+            try {
+                const res = await fetch(`http://localhost:8080/api/audit/users/${user.userId}/bookings`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const bookings = await res.json();
+                renderBookings(bookings);
+            } catch (e) {
+                showToast('Failed to load bookings.');
+            }
+        }
+
+        function renderBookings(bookings) {
+            const list = document.getElementById('bookings-list');
+            const empty = document.getElementById('empty-state');
+
+            if (bookings.length === 0) {
+                list.classList.add('hidden');
+                empty.classList.remove('hidden');
+                return;
+            }
+
+            list.innerHTML = bookings.map(b => {
+                const event = sampleEvents.find(e => e.id == b.eventId) || { name: 'Unknown Event' };
+                const date = new Date(b.bookedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+                
+                let badge = '';
+                let actions = '';
+
+                if (b.status === 'CONFIRMED' || b.status === 'BOOKED') {
+                    badge = '<span class="bg-green-500/10 text-green-500 text-[10px] font-bold px-2 py-1 rounded uppercase tracking-wider">Confirmed</span>';
+                    actions = `<button onclick="confirmCancel(${b.id})" class="text-xs font-bold text-red-500 hover:text-red-400 transition-colors">Cancel booking</button>`;
+                } else if (b.status === 'WAITLISTED') {
+                    badge = `<span class="bg-amber-500/10 text-amber-500 text-[10px] font-bold px-2 py-1 rounded uppercase tracking-wider">Waitlisted</span>`;
+                    actions = `<button onclick="toggleVerify(${b.id}, ${b.seatId})" class="text-xs font-bold text-accent border border-accent/30 hover:bg-accent/10 px-3 py-1.5 rounded transition-all">Verify fairness</button>`;
+                } else if (b.status === 'CANCELLED') {
+                    badge = '<span class="bg-border/50 text-muted text-[10px] font-bold px-2 py-1 rounded uppercase tracking-wider">Cancelled</span>';
+                    actions = '';
+                }
+
+                return `
+                    <div class="card-surface p-6">
+                        <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                            <div class="flex-grow">
+                                <h3 class="text-xl font-bold text-white mb-1">${event.name}</h3>
+                                <div class="flex items-center gap-4 text-xs text-secondary">
+                                    <span>Seat: <span class="text-white font-medium">${b.seatId}</span></span>
+                                    <span class="text-border">|</span>
+                                    <span>Booked: <span class="text-white font-medium">${date}</span></span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-6">
+                                ${badge}
+                                ${actions}
+                            </div>
+                        </div>
+
+                        <!-- Verification Panel -->
+                        <div id="verify-panel-${b.id}" class="hidden mt-6 pt-6 border-t border-border animate-in fade-in duration-300">
+                             <p class="text-[10px] font-bold text-muted uppercase tracking-widest mb-4">Cryptographic Fairness Proof</p>
+                             <div class="space-y-4">
+                                <div>
+                                    <label class="text-[10px] text-secondary uppercase font-medium block mb-1">Position Token</label>
+                                    <input type="text" id="token-${b.id}" readonly class="w-full bg-[#0a0a0a] border border-border p-2 rounded text-xs font-mono text-white" value="${sessionStorage.getItem('positionToken_' + b.seatId) || ''}">
+                                </div>
+                                <div id="commitment-container-${b.id}" class="hidden">
+                                    <label class="text-[10px] text-secondary uppercase font-medium block mb-1">Commitment Hash (Fetched from chain/DB)</label>
+                                    <div id="commitment-${b.id}" class="w-full bg-[#0a0a0a] border border-border p-2 rounded text-xs font-mono text-muted overflow-hidden overflow-ellipsis"></div>
+                                </div>
+                                <div class="flex items-center gap-4">
+                                    <button onclick="verifyPosition(${b.id}, ${b.seatId})" class="bg-accent hover:bg-accent-hover text-white text-xs font-bold px-4 py-2 btn-radius transition-all">Verify Now</button>
+                                    <div id="result-${b.id}" class="text-xs font-medium"></div>
+                                </div>
+                             </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function confirmCancel(bookingId) {
+            if (confirm("Are you sure? This will release your seat.")) {
+                try {
+                    const res = await fetch(`http://localhost:8080/api/bookings/${bookingId}`, {
+                        method: 'DELETE',
+                        headers: { 'Authorization': `Bearer ${authToken}` }
+                    });
+                    if (res.ok) {
+                        showToast('Booking cancelled successfully.');
+                        fetchBookings();
+                    } else {
+                        const err = await res.json();
+                        showToast(err.message || 'Cancellation failed.');
+                    }
+                } catch (e) {
+                    showToast('Server error during cancellation.');
+                }
+            }
+        }
+
+        function toggleVerify(bookingId, seatId) {
+            const panel = document.getElementById(`verify-panel-${bookingId}`);
+            panel.classList.toggle('hidden');
+            if (!panel.classList.contains('hidden')) {
+                fetchCommitment(bookingId, seatId);
+            }
+        }
+
+        async function fetchCommitment(bookingId, seatId) {
+            try {
+                const res = await fetch(`http://localhost:8080/api/waitlist/commitment/${seatId}`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const hash = await res.text();
+                document.getElementById(`commitment-container-${bookingId}`).classList.remove('hidden');
+                document.getElementById(`commitment-${bookingId}`).textContent = hash;
+            } catch (e) {
+                console.error("Failed to fetch commitment", e);
+            }
+        }
+
+        async function verifyPosition(bookingId, seatId) {
+            const token = document.getElementById(`token-${bookingId}`).value;
+            const resultDiv = document.getElementById(`result-${bookingId}`);
+            
+            if (!token) {
+                resultDiv.className = "text-xs font-medium text-red-500";
+                resultDiv.textContent = "Token not found in session.";
+                return;
+            }
+
+            resultDiv.className = "text-xs font-medium text-secondary";
+            resultDiv.textContent = "Verifying...";
+
+            try {
+                // /api/waitlist/verify?userId={userId}&seatId={seatId}&token={token}
+                const res = await fetch(`http://localhost:8080/api/waitlist/verify?userId=${user.userId}&seatId=${seatId}&token=${token}`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const data = await res.json();
+
+                if (data.valid) {
+                    resultDiv.className = "text-xs font-medium text-green-500 flex items-center gap-1";
+                    resultDiv.innerHTML = `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg> Verified — your queue position was not tampered with`;
+                } else {
+                    resultDiv.className = "text-xs font-medium text-red-500";
+                    resultDiv.textContent = "Verification failed: " + (data.message || "Invalid proof.");
+                }
+            } catch (e) {
+                resultDiv.className = "text-xs font-medium text-red-500";
+                resultDiv.textContent = "Error during verification.";
+            }
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.style.display = 'block';
+            setTimeout(() => { el.style.display = 'none'; }, 4000);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            if (user) {
+                document.getElementById('user-name').textContent = user.name || user.email;
+                const initials = (user.name || user.email).split(' ').map(n => n[0]).join('').slice(0, 2);
+                document.getElementById('user-avatar').textContent = initials;
+                fetchBookings();
+            }
+        });
+    </script>
+</body>
+</html>
