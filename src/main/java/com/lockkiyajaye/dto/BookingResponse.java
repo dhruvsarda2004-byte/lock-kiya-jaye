@@ -19,5 +19,9 @@ public class BookingResponse {
     private String positionToken;
     private String commitmentHash;
     private String idempotencyKey;
+    private String razorpayOrderId;
+    private Integer amountPaise;
+    private String currency;
+    private String razorpayKeyId;
 }
 

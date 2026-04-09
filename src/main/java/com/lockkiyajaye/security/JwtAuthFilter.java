@@ -38,7 +38,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         try {
             Long userId = jwtService.extractUserId(jwt);
 
-            if (userId != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+            if (userId != null) {
                 UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                         userId,
                         null,

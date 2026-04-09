@@ -16,6 +16,6 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     @Query("select s from Seat s where s.id = :seatId")
     Optional<Seat> findByIdOptimistic(@Param("seatId") Long seatId);
 
-    List<Seat> findByEvent_Id(Long eventId);
+    List<Seat> findByEvent_IdOrderByIdAsc(Long eventId);
 }
 

@@ -29,8 +29,10 @@ import java.time.LocalDateTime;
 public class Booking {
 
     public enum BookingStatus {
+        PENDING_PAYMENT,
         CONFIRMED,
-        CANCELLED
+        CANCELLED,
+        PAYMENT_FAILED
     }
 
     @Id

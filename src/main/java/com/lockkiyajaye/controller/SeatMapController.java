@@ -35,14 +35,14 @@ public class SeatMapController {
      */
     @GetMapping("/{eventId}/seats")
     public List<SeatStatusMessage> getSeatMap(@PathVariable Long eventId) {
-        List<Seat> seats = seatRepository.findByEvent_Id(eventId);
+        List<Seat> seats = seatRepository.findByEvent_IdOrderByIdAsc(eventId);
         if (seats.isEmpty()) {
             return List.of();
         }
 
-        // Map seatId to userId for confirmed bookings to populate bookedByUserId in the DTO.
-        Map<Long, Long> seatBookingMap = bookingRepository.findAllByEvent_IdAndStatus(eventId, Booking.BookingStatus.CONFIRMED)
+        Map<Long, Long> seatBookingMap = bookingRepository.findAllByEvent_Id(eventId)
                 .stream()
+                .filter(b -> b.getStatus() == Booking.BookingStatus.CONFIRMED || b.getStatus() == Booking.BookingStatus.PENDING_PAYMENT)
                 .collect(Collectors.toMap(
                         booking -> booking.getSeat().getId(),
                         booking -> booking.getUser().getId(),
@@ -55,8 +55,10 @@ public class SeatMapController {
                 .map(seat -> new SeatStatusMessage(
                         seat.getId(),
                         eventId,
+                        seat.getSeatNumber(),
                         seat.getStatus().name(),
                         seatBookingMap.get(seat.getId()),
+                        seat.getPricePaise(),
                         snapshotTime
                 ))
                 .toList();

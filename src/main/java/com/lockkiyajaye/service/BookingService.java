@@ -34,11 +34,12 @@ import java.util.concurrent.TimeUnit;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j    // this is for logging 
+@Slf4j // this is for logging
 public class BookingService {
 
-    private final RedisTemplate<String, String> redisTemplate; // java tool to talk to redis 
-    private final ObjectMapper objectMapper; // converts java into json and stores in redis , then json to java for read back 
+    private final RedisTemplate<String, String> redisTemplate; // java tool to talk to redis
+    private final ObjectMapper objectMapper; // converts java into json and stores in redis , then json to java for read
+                                             // back
 
     private final UserRepository userRepository;
     private final SeatRepository seatRepository;
@@ -46,33 +47,37 @@ public class BookingService {
     private final BookingRepository bookingRepository;
     private final WaitlistService waitlistService;
     private final SeatStatusBroadcaster broadcaster;
-    private final DomainEventPublisher domainEventPublisher; // send events to kafka 
+    private final DomainEventPublisher domainEventPublisher; // send events to kafka
     private final SeatBookingAttempt seatBookingAttempt;
+    private final PaymentService paymentService;
 
     @org.springframework.beans.factory.annotation.Value("${app.idempotency.ttl-hours}")
     private long idempotencyTtlHours;
 
-    private String idempotencyRedisKey(String idempotencyKey) {    // creating the idempotency key, adds the prefix "idempotency:" to it because redis is a key -> value pair
-        return "idempotency:" + idempotencyKey; // prefix helps organize data 
+    private String idempotencyRedisKey(String idempotencyKey) { // creating the idempotency key, adds the prefix
+                                                                // "idempotency:" to it because redis is a key -> value
+                                                                // pair
+        return "idempotency:" + idempotencyKey; // prefix helps organize data
     }
 
     public BookingResponse bookSeat(BookingRequest request, Long userId) {
-        String idempotencyKey = request.getIdempotencyKey(); // extract key from the request 
-        String redisKey = idempotencyRedisKey(idempotencyKey);  // convert it into redis format 
+        String idempotencyKey = request.getIdempotencyKey(); // extract key from the request
+        String redisKey = idempotencyRedisKey(idempotencyKey); // convert it into redis format
 
-        String cached = redisTemplate.opsForValue().get(redisKey); // asks if we have seen this request before 
+        String cached = redisTemplate.opsForValue().get(redisKey); // asks if we have seen this request before
         if (cached != null) {
-            if ("PROCESSING".equals(cached)) { // case 1 : if its processing 
+            if ("PROCESSING".equals(cached)) { // case 1 : if its processing
                 return BookingResponse.builder()
-                    .status("PROCESSING")
-                    .message("Request is still processing. Please retry shortly.")
-                    .waitlistPosition(null)
-                    .bookingId(null)
-                    .idempotencyKey(idempotencyKey)
-                    .build();
+                        .status("PROCESSING")
+                        .message("Request is still processing. Please retry shortly.")
+                        .waitlistPosition(null)
+                        .bookingId(null)
+                        .idempotencyKey(idempotencyKey)
+                        .build();
             }
             try {
-                return objectMapper.readValue(cached, BookingResponse.class); // convert cache into bookingresponse object 
+                return objectMapper.readValue(cached, BookingResponse.class); // convert cache into bookingresponse
+                                                                              // object
             } catch (Exception e) {
                 // Corrupt cache entry: fall through to processing path.
                 log.warn("Failed to deserialize idempotency cache key={}, value={}", redisKey, cached, e);
@@ -80,22 +85,24 @@ public class BookingService {
         }
 
         // Atomically mark as PROCESSING so duplicates immediately short-circuit.
-        Boolean set = redisTemplate.opsForValue().setIfAbsent(
-            redisKey,
-            "PROCESSING",
-            idempotencyTtlHours,
-            TimeUnit.HOURS
-        );
-        if (set == null || !set) { // failed to set the key which means someone else is already handling it 
-            String existing = redisTemplate.opsForValue().get(redisKey); // asks redis what is sotred for this request 
+        // this is for: "I am starting now, everyone step back"
+        Boolean set = redisTemplate.opsForValue().setIfAbsent( // setIfAbsent : this method is atomic , usually we use
+                                                               // check then set but that can cause race conition ,
+                                                               // setIfAbsent does it in one step rather than 2
+                redisKey,
+                "PROCESSING",
+                idempotencyTtlHours,
+                TimeUnit.HOURS);
+        if (set == null || !set) { // failed to set the key which means someone else is already handling it
+            String existing = redisTemplate.opsForValue().get(redisKey); // asks redis what is stored for this request
             if ("PROCESSING".equals(existing)) {
                 return BookingResponse.builder()
-                    .status("PROCESSING")
-                    .message("Request is still processing. Please retry shortly.")
-                    .waitlistPosition(null)
-                    .bookingId(null)
-                    .idempotencyKey(idempotencyKey)
-                    .build();
+                        .status("PROCESSING")
+                        .message("Request is still processing. Please retry shortly.")
+                        .waitlistPosition(null)
+                        .bookingId(null)
+                        .idempotencyKey(idempotencyKey)
+                        .build();
             }
             if (existing != null) {
                 try {
@@ -114,7 +121,8 @@ public class BookingService {
 
         try {
             if (seat.getStatus() != Seat.SeatStatus.AVAILABLE) {
-                return cacheWaitlistedAndReturn(user, eventId, userId, seatId, redisKey, idempotencyKey);
+                return cacheWaitlistedAndReturn(user, eventId, userId, seatId, redisKey, idempotencyKey); // go to the
+                                                                                                          // waitlist
             }
 
             Booking booked = seatBookingAttempt.tryBook(userId, seatId, eventId, idempotencyKey);
@@ -122,47 +130,56 @@ public class BookingService {
                 // Seat was taken between our check and the inner transaction
                 return cacheWaitlistedAndReturn(user, eventId, userId, seatId, redisKey, idempotencyKey);
             }
+            // Generate Razorpay Order
+            com.lockkiyajaye.dto.CreateOrderResponse orderRes = paymentService.createOrder(booked.getId());
+
             BookingResponse response = BookingResponse.builder()
-                .bookingId(booked.getId())
-                .status("CONFIRMED")
-                .message("Booking confirmed.")
-                .waitlistPosition(null)
-                .idempotencyKey(idempotencyKey)
-                .build();
+                    .bookingId(booked.getId())
+                    .status("PENDING_PAYMENT")
+                    .message("Seat reserved. Complete payment to confirm.")
+                    .waitlistPosition(null)
+                    .idempotencyKey(idempotencyKey)
+                    .razorpayOrderId(orderRes.razorpayOrderId())
+                    .amountPaise(orderRes.amountPaise())
+                    .currency(orderRes.currency())
+                    .razorpayKeyId(orderRes.razorpayKeyId())
+                    .build();
 
-            cacheIdempotencyResponse(redisKey, response);
+            cacheIdempotencyResponse(redisKey, response);// stores the response in redis for any future requests
 
-            // Events fired directly — tryBook's REQUIRES_NEW transaction is already committed
+            // Broadcast that the seat is now LOCKED out of the available pool
             broadcaster.broadcastSeatUpdate(new SeatStatusMessage(
-                seatId, eventId, "BOOKED", userId, Instant.now()
-            ));
-            domainEventPublisher.publish(new BookingCreatedEvent(
-                UUID.randomUUID().toString(), seatId, userId, user.getMembershipTier().name(), idempotencyKey, Instant.now()
-            ));
-            domainEventPublisher.publish(new SeatStatusChangedEvent(
-                UUID.randomUUID().toString(), seatId, "AVAILABLE", "BOOKED", Instant.now()
-            ));
+                    seatId, eventId, null, "LOCKED", userId, seat.getPricePaise(), Instant.now())); // websocket
+                                                                                                    // boradcast
+
+            domainEventPublisher.publish(new SeatStatusChangedEvent( // kafka event
+                    UUID.randomUUID().toString(), seatId, "AVAILABLE", "LOCKED", Instant.now()));
 
             return response;
         } catch (OptimisticLockException | ObjectOptimisticLockingFailureException e) {
-            log.info("Optimistic lock failed for seatId={}, eventId={}, routing to waitlist. {}", seatId, eventId, e.getMessage());
-            return cacheWaitlistedAndReturn(user, eventId, userId, seatId, redisKey, idempotencyKey);
+            log.info("Optimistic lock failed for seatId={}, eventId={}, routing to waitlist. {}", seatId, eventId,
+                    e.getMessage());
+            return cacheWaitlistedAndReturn(user, eventId, userId, seatId, redisKey, idempotencyKey);// if the locking
+                                                                                                     // fails we move
+                                                                                                     // the request to
+                                                                                                     // waitlist
         } catch (DataIntegrityViolationException e) {
-            // If the idempotency key already exists, treat it as duplicate of the earlier attempt.
-            if (bookingRepository.existsByUser_IdAndEvent_IdAndStatus(userId, eventId, Booking.BookingStatus.CONFIRMED)) {
+            // If the idempotency key already exists, treat it as duplicate of the earlier
+            // attempt.
+            if (bookingRepository.existsByUser_IdAndEvent_IdAndStatus(userId, eventId,
+                    Booking.BookingStatus.CONFIRMED)) {
                 Optional<Booking> existing = bookingRepository.findByUser_IdAndEvent_IdAndStatus(
-                    userId,
-                    eventId,
-                    Booking.BookingStatus.CONFIRMED
-                );
+                        userId,
+                        eventId,
+                        Booking.BookingStatus.CONFIRMED);
                 Long bookingId = existing.map(Booking::getId).orElse(null);
                 BookingResponse response = BookingResponse.builder()
-                    .bookingId(bookingId)
-                    .status("DUPLICATE")
-                    .message("Duplicate booking request.")
-                    .waitlistPosition(null)
-                    .idempotencyKey(idempotencyKey)
-                    .build();
+                        .bookingId(bookingId)
+                        .status("DUPLICATE")
+                        .message("Duplicate booking request.")
+                        .waitlistPosition(null)
+                        .idempotencyKey(idempotencyKey)
+                        .build();
                 cacheIdempotencyResponse(redisKey, response);
                 return response;
             }
@@ -171,35 +188,33 @@ public class BookingService {
     }
 
     private BookingResponse cacheWaitlistedAndReturn(
-        User user,
-        Long eventId,
-        Long userId,
-        Long seatId,
-        String redisKey,
-        String idempotencyKey
-    ) {
+            User user,
+            Long eventId,
+            Long userId,
+            Long seatId,
+            String redisKey,
+            String idempotencyKey) {
         WaitlistResponse wr = waitlistService.addToWaitlist(userId, eventId, seatId, user.getMembershipTier());
         Integer pos = waitlistService.getQueuePosition(userId, eventId);
 
         String message = "Seat not available. Added to waitlist. " +
-            "Save your positionToken. After the seat is assigned, call GET /api/waitlist/verify to prove your position was fair.";
+                "Save your positionToken. After the seat is assigned, call GET /api/waitlist/verify to prove your position was fair.";
 
         BookingResponse waitlisted = BookingResponse.builder()
-            .bookingId(null)
-            .status("WAITLISTED")
-            .message(message)
-            .waitlistPosition(pos)
-            .positionToken(wr.positionToken())
-            .commitmentHash(wr.commitmentHash())
-            .idempotencyKey(idempotencyKey)
-            .build();
+                .bookingId(null)
+                .status("WAITLISTED")
+                .message(message)
+                .waitlistPosition(pos)
+                .positionToken(wr.positionToken())
+                .commitmentHash(wr.commitmentHash())
+                .idempotencyKey(idempotencyKey)
+                .build();
 
         cacheIdempotencyResponse(redisKey, waitlisted);
 
         // Event fired directly — addToWaitlist's transaction is already committed
-        domainEventPublisher.publish(new WaitlistJoinedEvent(
-            UUID.randomUUID().toString(), eventId, userId, pos, user.getMembershipTier().name(), Instant.now()
-        ));
+        domainEventPublisher.publish(new WaitlistJoinedEvent( // kafka event published for waitlist 
+                UUID.randomUUID().toString(), seatId, userId, pos, user.getMembershipTier().name(), Instant.now()));
 
         return waitlisted;
     }
@@ -221,10 +236,9 @@ public class BookingService {
 
         // If we've already promoted this user for this event, just short-circuit.
         if (bookingRepository.existsByUser_IdAndEvent_IdAndStatus(
-            userId,
-            eventId,
-            Booking.BookingStatus.CONFIRMED
-        )) {
+                userId,
+                eventId,
+                Booking.BookingStatus.CONFIRMED)) {
             return PromotionAttemptResult.SUCCESS;
         }
 
@@ -235,8 +249,7 @@ public class BookingService {
                     @Override
                     public void afterCommit() {
                         broadcaster.broadcastSeatUpdate(new SeatStatusMessage(
-                            seatId, eventId, "BOOKED", userId, Instant.now()
-                        ));
+                                seatId, eventId, null, "BOOKED", userId, null, Instant.now()));
                     }
                 });
             }
@@ -246,26 +259,26 @@ public class BookingService {
         } catch (DataIntegrityViolationException e) {
             // Booking may already exist due to message replay/crash.
             if (bookingRepository.existsByUser_IdAndEvent_IdAndStatus(
-                userId,
-                eventId,
-                Booking.BookingStatus.CONFIRMED
-            )) {
+                    userId,
+                    eventId,
+                    Booking.BookingStatus.CONFIRMED)) {
                 return PromotionAttemptResult.SUCCESS;
             }
             return PromotionAttemptResult.DUPLICATE;
         }
     }
 
-    @Transactional
+    // No @Transactional here: called via self-invocation so Spring's proxy won't
+    // intercept it.
+    // Runs within tryPromoteFromWaitlist()'s transaction.
     protected boolean promoteInTransaction(
-        Long userId,
-        Long seatId,
-        Long eventId,
-        String promotionIdempotencyKey
-    ) {
+            Long userId,
+            Long seatId,
+            Long eventId,
+            String promotionIdempotencyKey) {
         User user = userRepository.getReferenceById(userId);
         Seat seat = seatRepository.findByIdOptimistic(seatId)
-            .orElseThrow(() -> new SeatUnavailableException("Seat not found"));
+                .orElseThrow(() -> new SeatUnavailableException("Seat not found"));
 
         if (seat.getStatus() != Seat.SeatStatus.AVAILABLE) {
             return false;
@@ -296,14 +309,13 @@ public class BookingService {
 
     public BookingResponse getBooking(Long bookingId) {
         Booking booking = bookingRepository.findById(bookingId)
-            .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Booking not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Booking not found"));
         return BookingResponse.builder()
-            .bookingId(booking.getId())
-            .status(booking.getStatus().name())
-            .message("Booking retrieved.")
-            .waitlistPosition(null)
-            .idempotencyKey(booking.getIdempotencyKey())
-            .build();
+                .bookingId(booking.getId())
+                .status(booking.getStatus().name())
+                .message("Booking retrieved.")
+                .waitlistPosition(null)
+                .idempotencyKey(booking.getIdempotencyKey())
+                .build();
     }
 }
-

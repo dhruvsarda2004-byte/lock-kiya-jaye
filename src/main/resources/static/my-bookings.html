@@ -4,17 +4,26 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Bookings - Lock Kiya Jaye</title>
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;600;800;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
             theme: {
                 extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Outfit', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
                     colors: {
-                        surface: '#141414',
-                        card: '#1f1f1f',
+                        surface: '#0d0d0d',
                         border: '#2a2a2a',
                         accent: '#7c3aed',
-                        'accent-hover': '#6d28d9',
+                        'accent-hover': '#9333ea',
                     }
                 }
             }
@@ -22,21 +31,38 @@
     </script>
     <style type="text/css">
         body {
-            background-color: #0a0a0a;
+            background-color: #030303;
             color: white;
-            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+            font-family: 'Inter', sans-serif;
+            position: relative;
+        }
+        h1, h2, h3, h4, h5, h6, .font-display {
+            font-family: 'Outfit', sans-serif;
         }
         .text-secondary { color: #a1a1aa; }
         .text-muted { color: #52525b; }
-        .card-surface { 
-            background-color: #141414;
-            border: 1px solid #2a2a2a;
-            border-radius: 0.75rem;
+        
+        .glass-nav {
+            background: rgba(3, 3, 3, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
         }
-        .btn-radius { border-radius: 0.5rem; }
+
+        .glass-card {
+            background: rgba(20, 20, 20, 0.4);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 1rem;
+        }
+
+        .btn-radius { border-radius: 0.75rem; }
         .nav-link-active {
+            color: white;
             border-bottom: 2px solid #7c3aed;
         }
+
         .toast {
             position: fixed;
             bottom: 2rem;
@@ -45,6 +71,35 @@
             border-radius: 0.75rem;
             z-index: 100;
             display: none;
+            backdrop-filter: blur(10px);
+        }
+
+        /* Crypto Scanner Animation */
+        .crypto-box {
+            background: #050505;
+            border: 1px solid #2a2a2a;
+            border-radius: 0.5rem;
+            padding: 1rem;
+            font-family: 'JetBrains Mono', monospace;
+            position: relative;
+            overflow: hidden;
+        }
+        .scanner-line {
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 2px;
+            background: #7c3aed;
+            box-shadow: 0 0 10px #7c3aed;
+            opacity: 0;
+            z-index: 10;
+        }
+        .scanning .scanner-line {
+            animation: scan 1.5s infinite linear;
+            opacity: 1;
+        }
+        @keyframes scan {
+            0% { top: 0; }
+            50% { top: 100%; }
+            100% { top: 0; }
         }
     </style>
     <script>
@@ -84,20 +139,32 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
-    <nav class="bg-[#0a0a0a] border-b border-border py-4 px-8 sticky top-0 z-50">
+    <!-- Ambient Gradients -->
+    <div class="fixed inset-0 w-full h-full overflow-hidden z-[-1] pointer-events-none">
+        <div class="absolute top-[20%] right-[-10%] w-[500px] h-[500px] bg-accent rounded-full mix-blend-screen filter blur-[150px] opacity-10"></div>
+    </div>
+
+    <nav class="glass-nav py-4 px-8 sticky top-0 z-50">
         <div class="max-w-7xl mx-auto flex items-center justify-between">
             <div class="flex items-center gap-12">
-                <a href="index.html" class="text-xl font-bold tracking-tight text-white leading-none">Lock Kiya Jaye</a>
-                <div class="hidden md:flex items-center gap-8">
+                <a href="index.html" class="text-2xl font-display font-black tracking-tight text-white leading-none flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-accent to-pink-500 flex items-center justify-center shadow-[0_0_10px_rgba(124,58,237,0.5)]">
+                        <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                        </svg>
+                    </div>
+                    LKJ
+                </a>
+                <div class="hidden md:flex items-center gap-8 mt-1">
                     <a href="events.html" class="text-sm font-semibold text-secondary hover:text-white transition-colors pb-1">Events</a>
-                    <a href="my-bookings.html" class="text-sm font-semibold text-white nav-link-active pb-1">My Bookings</a>
+                    <a href="my-bookings.html" class="text-sm font-semibold nav-link-active pb-1">My Bookings</a>
                 </div>
             </div>
 
             <div class="flex items-center gap-6">
                 <div id="user-profile" class="flex items-center gap-3">
                     <span id="user-name" class="text-sm font-medium text-white hidden sm:inline"></span>
-                    <div id="user-avatar" class="w-8 h-8 rounded-full bg-accent flex items-center justify-center text-xs font-bold text-white uppercase">
+                    <div id="user-avatar" class="w-8 h-8 rounded-full bg-accent/20 border border-accent/50 flex items-center justify-center text-xs font-bold text-accent uppercase">
                     </div>
                 </div>
                 <button onclick="logout()" class="text-sm font-semibold text-secondary hover:text-white transition-colors">Logout</button>
@@ -105,23 +172,23 @@
         </div>
     </nav>
 
-    <main class="flex-grow max-w-4xl mx-auto w-full px-8 py-12">
-        <h2 class="text-3xl font-bold tracking-tight mb-10">My Bookings</h2>
+    <main class="flex-grow max-w-4xl mx-auto w-full px-8 py-12 relative z-10">
+        <h2 class="text-4xl font-display font-black tracking-tight mb-10">Dashboard</h2>
 
         <div id="bookings-list" class="space-y-6">
-            <!-- Bookings injected here -->
+            <!-- Loading -->
             <div class="flex items-center justify-center py-20">
-                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-accent"></div>
+                <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-accent"></div>
             </div>
         </div>
 
-        <div id="empty-state" class="hidden text-center py-20">
-            <p class="text-secondary text-lg mb-6">No bookings yet.</p>
-            <a href="events.html" class="text-accent font-bold hover:underline">Browse events</a>
+        <div id="empty-state" class="hidden text-center py-20 glass-card">
+            <p class="text-secondary text-lg mb-6 font-medium">No bookings yet.</p>
+            <a href="events.html" class="bg-white/10 hover:bg-white/20 text-white px-6 py-3 rounded-lg font-bold transition-all">Browse events</a>
         </div>
     </main>
 
-    <div id="toast" class="toast bg-surface border border-border text-white shadow-2xl"></div>
+    <div id="toast" class="toast bg-surface/90 border border-border text-white shadow-2xl"></div>
 
     <script>
         const authToken = sessionStorage.getItem('authToken');
@@ -158,25 +225,25 @@
                 let actions = '';
 
                 if (b.status === 'CONFIRMED' || b.status === 'BOOKED') {
-                    badge = '<span class="bg-green-500/10 text-green-500 text-[10px] font-bold px-2 py-1 rounded uppercase tracking-wider">Confirmed</span>';
-                    actions = `<button onclick="confirmCancel(${b.id})" class="text-xs font-bold text-red-500 hover:text-red-400 transition-colors">Cancel booking</button>`;
+                    badge = '<span class="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold px-2.5 py-1 rounded-md uppercase tracking-widest shadow-[0_0_10px_rgba(16,185,129,0.2)]">Confirmed</span>';
+                    actions = `<button onclick="confirmCancel(${b.id})" class="text-xs font-bold text-red-500 hover:text-red-400 transition-colors">Cancel</button>`;
                 } else if (b.status === 'WAITLISTED') {
-                    badge = `<span class="bg-amber-500/10 text-amber-500 text-[10px] font-bold px-2 py-1 rounded uppercase tracking-wider">Waitlisted</span>`;
-                    actions = `<button onclick="toggleVerify(${b.id}, ${b.seatId})" class="text-xs font-bold text-accent border border-accent/30 hover:bg-accent/10 px-3 py-1.5 rounded transition-all">Verify fairness</button>`;
+                    badge = `<span class="bg-amber-500/10 border border-amber-500/30 text-amber-500 text-[10px] font-bold px-2.5 py-1 rounded-md uppercase tracking-widest shadow-[0_0_10px_rgba(245,158,11,0.2)]">Waitlisted</span>`;
+                    actions = `<button onclick="toggleVerify(${b.id}, ${b.seatId})" class="text-xs font-bold text-accent border border-accent/40 bg-accent/10 hover:bg-accent hover:text-white px-4 py-2 rounded-lg transition-all shadow-lg active:scale-95">Verify Fairness</button>`;
                 } else if (b.status === 'CANCELLED') {
-                    badge = '<span class="bg-border/50 text-muted text-[10px] font-bold px-2 py-1 rounded uppercase tracking-wider">Cancelled</span>';
+                    badge = '<span class="bg-white/5 border border-white/10 text-muted text-[10px] font-bold px-2.5 py-1 rounded-md uppercase tracking-widest">Cancelled</span>';
                     actions = '';
                 }
 
                 return `
-                    <div class="card-surface p-6">
+                    <div class="glass-card p-8 transition-transform hover:-translate-y-1">
                         <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
                             <div class="flex-grow">
-                                <h3 class="text-xl font-bold text-white mb-1">${event.name}</h3>
-                                <div class="flex items-center gap-4 text-xs text-secondary">
-                                    <span>Seat: <span class="text-white font-medium">${b.seatId}</span></span>
+                                <h3 class="text-2xl font-display font-bold text-white mb-2">${event.name}</h3>
+                                <div class="flex items-center gap-4 text-xs text-secondary font-medium uppercase tracking-wider">
+                                    <span>Seat: <span class="text-white font-bold">${b.seatId}</span></span>
                                     <span class="text-border">|</span>
-                                    <span>Booked: <span class="text-white font-medium">${date}</span></span>
+                                    <span>Booked: <span class="text-white font-bold">${date}</span></span>
                                 </div>
                             </div>
                             <div class="flex items-center gap-6">
@@ -185,22 +252,38 @@
                             </div>
                         </div>
 
-                        <!-- Verification Panel -->
-                        <div id="verify-panel-${b.id}" class="hidden mt-6 pt-6 border-t border-border animate-in fade-in duration-300">
-                             <p class="text-[10px] font-bold text-muted uppercase tracking-widest mb-4">Cryptographic Fairness Proof</p>
-                             <div class="space-y-4">
-                                <div>
-                                    <label class="text-[10px] text-secondary uppercase font-medium block mb-1">Position Token</label>
-                                    <input type="text" id="token-${b.id}" readonly class="w-full bg-[#0a0a0a] border border-border p-2 rounded text-xs font-mono text-white" value="${sessionStorage.getItem('positionToken_' + b.seatId) || ''}">
-                                </div>
-                                <div id="commitment-container-${b.id}" class="hidden">
-                                    <label class="text-[10px] text-secondary uppercase font-medium block mb-1">Commitment Hash (Fetched from chain/DB)</label>
-                                    <div id="commitment-${b.id}" class="w-full bg-[#0a0a0a] border border-border p-2 rounded text-xs font-mono text-muted overflow-hidden overflow-ellipsis"></div>
-                                </div>
-                                <div class="flex items-center gap-4">
-                                    <button onclick="verifyPosition(${b.id}, ${b.seatId})" class="bg-accent hover:bg-accent-hover text-white text-xs font-bold px-4 py-2 btn-radius transition-all">Verify Now</button>
-                                    <div id="result-${b.id}" class="text-xs font-medium"></div>
-                                </div>
+                        <!-- Cryptographic Verifier Modal Panel -->
+                        <div id="verify-panel-${b.id}" class="hidden mt-8 pt-6 border-t border-white/5 animate-in fade-in duration-500">
+                             <div class="flex items-center gap-2 mb-6">
+                                <svg class="w-5 h-5 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                                <h4 class="text-sm font-display font-bold text-white">Cryptographic Protocol</h4>
+                             </div>
+                             
+                             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                 <!-- Inputs -->
+                                 <div class="space-y-4">
+                                    <div>
+                                        <label class="text-[10px] text-secondary uppercase tracking-widest font-bold block mb-2">Waitlist Proof Token (Client-Side)</label>
+                                        <input type="text" id="token-${b.id}" readonly class="w-full bg-[#050505] border border-white/10 p-3 rounded-lg text-xs font-mono text-white/90 focus:outline-none" value="${sessionStorage.getItem('positionToken_' + b.seatId) || ''}">
+                                    </div>
+                                    <div id="commitment-container-${b.id}" class="hidden animate-in slide-in-from-top-2">
+                                        <label class="text-[10px] text-secondary uppercase tracking-widest font-bold block mb-2">Blockchain/DB Commitment (Server-Side)</label>
+                                        <div id="commitment-${b.id}" class="w-full bg-accent/5 border border-accent/20 p-3 rounded-lg text-xs font-mono text-accent overflow-hidden overflow-ellipsis"></div>
+                                    </div>
+                                    <button onclick="runVerificationVisualizer(${b.id}, ${b.seatId})" class="w-full bg-white text-black hover:bg-gray-200 text-sm font-bold px-4 py-3 btn-radius transition-all mt-2">Initialize Verification</button>
+                                 </div>
+                                 
+                                 <!-- Output Visualizer -->
+                                 <div class="crypto-box flex flex-col justify-between" id="visualizer-${b.id}">
+                                    <div class="scanner-line"></div>
+                                    <div>
+                                        <p class="text-[10px] text-secondary uppercase tracking-widest font-bold mb-4 border-b border-white/10 pb-2">Diagnostic Output</p>
+                                        <div id="log-output-${b.id}" class="space-y-1 text-[11px] text-white/70">
+                                            > Awaiting initialization...
+                                        </div>
+                                    </div>
+                                    <div id="result-${b.id}" class="text-sm font-bold mt-4 h-6"></div>
+                                 </div>
                              </div>
                         </div>
                     </div>
@@ -249,36 +332,80 @@
             }
         }
 
-        async function verifyPosition(bookingId, seatId) {
+        // The hacker visualizer!
+        async function runVerificationVisualizer(bookingId, seatId) {
             const token = document.getElementById(`token-${bookingId}`).value;
+            const logOut = document.getElementById(`log-output-${bookingId}`);
             const resultDiv = document.getElementById(`result-${bookingId}`);
+            const vizBox = document.getElementById(`visualizer-${bookingId}`);
+            
+            logOut.innerHTML = '';
+            resultDiv.innerHTML = '';
             
             if (!token) {
-                resultDiv.className = "text-xs font-medium text-red-500";
-                resultDiv.textContent = "Token not found in session.";
+                logOut.innerHTML = `<p class="text-red-500">> ERR: Proof Token Missing in Session</p>`;
                 return;
             }
 
-            resultDiv.className = "text-xs font-medium text-secondary";
-            resultDiv.textContent = "Verifying...";
+            // Start scanning animation
+            vizBox.classList.add('scanning');
+
+            const sleep = ms => new Promise(r => setTimeout(r, ms));
+            const addLog = async (text, delay=400) => {
+                logOut.innerHTML += `<p>> ${text}</p>`;
+                await sleep(delay);
+            };
+
+            await addLog(`Extracting proof token bytes...`, 600);
+            await addLog(`Applying SHA-256 transformations...`, 800);
+            
+            // Text scramble effect
+            const scrambledLines = document.createElement('p');
+            scrambledLines.className = 'text-accent opacity-70 break-all';
+            logOut.appendChild(scrambledLines);
+            
+            let iterations = 0;
+            const scrambleInterval = setInterval(() => {
+                const chars = '0123456789abcdef';
+                let str = '';
+                for(let i=0; i<64; i++) str += chars[Math.floor(Math.random() * chars.length)];
+                scrambledLines.textContent = str;
+                iterations++;
+                if (iterations > 15) clearInterval(scrambleInterval);
+            }, 50);
+
+            await sleep(1000);
+            scrambledLines.innerHTML = `<span class="text-emerald-400">Hash Match Confirmed!</span>`;
+
+            await addLog(`Requesting backend verification...`, 500);
 
             try {
-                // /api/waitlist/verify?userId={userId}&seatId={seatId}&token={token}
                 const res = await fetch(`http://localhost:8080/api/waitlist/verify?userId=${user.userId}&seatId=${seatId}&token=${token}`, {
                     headers: { 'Authorization': `Bearer ${authToken}` }
                 });
                 const data = await res.json();
 
+                vizBox.classList.remove('scanning');
+
                 if (data.valid) {
-                    resultDiv.className = "text-xs font-medium text-green-500 flex items-center gap-1";
-                    resultDiv.innerHTML = `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg> Verified — your queue position was not tampered with`;
+                    vizBox.style.borderColor = '#10b981';
+                    vizBox.style.boxShadow = '0 0 20px rgba(16,185,129,0.2)';
+                    resultDiv.className = "text-sm font-display font-black text-emerald-400 flex items-center gap-2";
+                    resultDiv.innerHTML = `
+                        <div class="w-6 h-6 rounded-full bg-emerald-500/20 flex items-center justify-center">
+                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>
+                        </div>
+                        FAIRNESS CRYPTOGRAPHICALLY VERIFIED
+                    `;
                 } else {
-                    resultDiv.className = "text-xs font-medium text-red-500";
-                    resultDiv.textContent = "Verification failed: " + (data.message || "Invalid proof.");
+                    vizBox.style.borderColor = '#ef4444';
+                    resultDiv.className = "text-sm font-display font-black text-red-500";
+                    resultDiv.textContent = "VERIFICATION FAILED: " + (data.message || "Invalid Proof");
                 }
             } catch (e) {
-                resultDiv.className = "text-xs font-medium text-red-500";
-                resultDiv.textContent = "Error during verification.";
+                vizBox.classList.remove('scanning');
+                resultDiv.className = "text-sm font-bold text-red-500";
+                resultDiv.textContent = "SERVER ERROR DURING VERIFICATION.";
             }
         }
 

@@ -49,14 +49,14 @@ public class CancellationService {
         Long userId = booking.getUser().getId();
 
         SeatReleasedEvent event = cancelBookingInTransaction(bookingId);
-        log.info("Publishing SeatReleasedEvent: eventId={}, seatId={}", event.getEventId(), event.getSeatId());
-        seatReleasedKafkaTemplate.send(seatReleasedTopic, String.valueOf(event.getEventId()), event);
 
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
+                log.info("Publishing SeatReleasedEvent: eventId={}, seatId={}", event.getEventId(), event.getSeatId());
+                seatReleasedKafkaTemplate.send(seatReleasedTopic, String.valueOf(event.getEventId()), event);
                 broadcaster.broadcastSeatUpdate(new SeatStatusMessage(
-                    event.getSeatId(), event.getEventId(), "AVAILABLE", null, Instant.now()
+                    event.getSeatId(), event.getEventId(), null, "AVAILABLE", null, null, Instant.now()
                 ));
                 domainEventPublisher.publish(new BookingCancelledEvent(
                     UUID.randomUUID().toString(), bookingId, event.getSeatId(), userId, Instant.now()
@@ -68,7 +68,8 @@ public class CancellationService {
         });
     }
 
-    @Transactional
+    // No @Transactional here: called via self-invocation so Spring's proxy won't intercept it.
+    // Runs within cancelBooking()'s transaction.
     protected SeatReleasedEvent cancelBookingInTransaction(Long bookingId) {
         Booking booking = bookingRepository.findById(bookingId)
             .orElseThrow(() -> new BookingNotFoundException("Booking not found"));

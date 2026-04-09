@@ -51,7 +51,7 @@ public class SeatBookingAttempt {
 
         User user = userRepository.getReferenceById(userId);
 
-        seat.setStatus(Seat.SeatStatus.BOOKED);
+        seat.setStatus(Seat.SeatStatus.LOCKED);
         seatRepository.saveAndFlush(seat);
 
         Booking booking = new Booking();
@@ -59,7 +59,7 @@ public class SeatBookingAttempt {
         booking.setSeat(seat);
         booking.setEvent(eventRepository.getReferenceById(eventId));
         booking.setBookedAt(LocalDateTime.now(ZoneOffset.UTC));
-        booking.setStatus(Booking.BookingStatus.CONFIRMED);
+        booking.setStatus(Booking.BookingStatus.PENDING_PAYMENT);
         booking.setIdempotencyKey(idempotencyKey);
 
         return bookingRepository.saveAndFlush(booking);

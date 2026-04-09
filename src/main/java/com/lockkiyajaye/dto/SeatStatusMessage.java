@@ -9,7 +9,9 @@ import java.time.Instant;
 public record SeatStatusMessage(
     @JsonProperty("seatId") Long seatId,
     @JsonProperty("eventId") Long eventId,
+    @JsonProperty("seatNumber") String seatNumber,
     @JsonProperty("status") String status,
     @JsonProperty("bookedByUserId") Long bookedByUserId,
+    @JsonProperty("pricePaise") Integer pricePaise,
     @JsonProperty("timestamp") Instant timestamp
 ) {}

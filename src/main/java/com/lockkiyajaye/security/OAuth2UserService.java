@@ -41,7 +41,7 @@ public class OAuth2UserService extends DefaultOAuth2UserService {
         );
     }
 
-    private Long syncUser(String email, String name, String sub) {
+    public Long syncUser(String email, String name, String sub) {
         Long existingUserId = jdbcTemplate.query(
             "SELECT id FROM users WHERE email = ?",
             rs -> rs.next() ? rs.getLong("id") : null,

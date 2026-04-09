@@ -6,7 +6,7 @@ COPY pom.xml .
 COPY src ./src
 
 # Build the JAR with a specific name for the runtime stage
-RUN mvn clean package -DskipTests -Djar.finalName=app
+RUN mvn clean package -DskipTests
 
 # Stage 2: Final runtime image
 FROM eclipse-temurin:21-jre-alpine

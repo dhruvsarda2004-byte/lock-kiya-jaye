@@ -49,6 +49,9 @@ public class Seat {
     @Column(name = "status", nullable = false, columnDefinition = "seat_status")
     private SeatStatus status;
 
+    @Column(name = "price_paise", nullable = false)
+    private Integer pricePaise;
+
     /**
      * Heart of the optimistic concurrency control: Hibernate appends
      * <code>WHERE id=? AND version=?</code> to UPDATE statements.

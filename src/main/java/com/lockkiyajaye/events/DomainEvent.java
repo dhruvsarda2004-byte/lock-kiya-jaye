@@ -17,14 +17,16 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
     @JsonSubTypes.Type(value = BookingCancelledEvent.class, name = "BookingCancelled"),
     @JsonSubTypes.Type(value = SeatStatusChangedEvent.class, name = "SeatStatusChanged"),
     @JsonSubTypes.Type(value = WaitlistJoinedEvent.class, name = "WaitlistJoined"),
-    @JsonSubTypes.Type(value = WaitlistPromotedEvent.class, name = "WaitlistPromoted")
+    @JsonSubTypes.Type(value = WaitlistPromotedEvent.class, name = "WaitlistPromoted"),
+    @JsonSubTypes.Type(value = PaymentCompletedEvent.class, name = "PaymentCompleted")
 })
 public sealed interface DomainEvent permits 
     BookingCreatedEvent, 
     BookingCancelledEvent, 
     SeatStatusChangedEvent, 
     WaitlistJoinedEvent, 
-    WaitlistPromotedEvent {
+    WaitlistPromotedEvent,
+    PaymentCompletedEvent {
     
     /**
      * Unique identifier for the event (UUID).
