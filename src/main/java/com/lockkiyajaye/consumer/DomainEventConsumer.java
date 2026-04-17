@@ -28,14 +28,18 @@ public class DomainEventConsumer {
      * Implements idempotent processing by checking the domain_event_log.
      */
     @Transactional
-    @KafkaListener(topics = "${app.events.topic:domain-events}", groupId = "read-model-builder")
+    @KafkaListener(
+        topics = "${app.events.topic:domain-events}",
+        groupId = "read-model-builder",
+        containerFactory = "domainEventKafkaListenerContainerFactory"
+    )
     public void consume(DomainEvent event, Acknowledgment ack) {
-        log.debug("Received domain event: type={}, id={}", event.getClass().getSimpleName(), event.eventId());
+        log.debug("Received domain event: type={}, id={}", event.getClass().getSimpleName(), event.messageId());
 
         try {
             // 1. Idempotency check: Ensure we haven't processed this exact event before
-            if (isAlreadyProcessed(event.eventId())) {
-                log.info("Duplicate event ignored: {}", event.eventId());
+            if (isAlreadyProcessed(event.messageId())) {
+                log.info("Duplicate event ignored: {}", event.messageId());
                 ack.acknowledge();
                 return;
             }
@@ -48,10 +52,10 @@ public class DomainEventConsumer {
 
             // 4. Manually acknowledge successful processing
             ack.acknowledge();
-            log.debug("Processed event: {}", event.eventId());
+            log.debug("Processed event: {}", event.messageId());
 
         } catch (Exception e) {
-            log.error("Failed to process domain event: {}", event.eventId(), e);
+            log.error("Failed to process domain event: {}", event.messageId(), e);
             // In a production system, we might send this to a Dead Letter Topic (DLT)
             // For now, we don't acknowledge, which might lead to retries depending on Kafka config.
         }
@@ -114,7 +118,7 @@ public class DomainEventConsumer {
         String payload = objectMapper.writeValueAsString(event);
         jdbcTemplate.update(
             "INSERT INTO domain_event_log (event_id, event_type, payload, occurred_at) VALUES (?, ?, ?::jsonb, ?)",
-            event.eventId(), 
+            event.messageId(), 
             event.getClass().getSimpleName(), 
             payload, 
             java.sql.Timestamp.from(java.time.Instant.now())

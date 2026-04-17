@@ -29,7 +29,12 @@ public sealed interface DomainEvent permits
     PaymentCompletedEvent {
     
     /**
-     * Unique identifier for the event (UUID).
+     * Unique identifier for the event message (UUID).
      */
-    String eventId();
+    String messageId();
+
+    /**
+     * Timestamp when the event occurred.
+     */
+    java.time.Instant occurredAt();
 }

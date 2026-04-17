@@ -58,3 +58,37 @@ Run the entire test suite using Maven:
 ./mvnw test
 ```
 **Note**: The project uses **Testcontainers** to spin up real, ephemeral instances of PostgreSQL, Redis, and Kafka during the test phase. No mocks are used for the infrastructure, ensuring high-fidelity integration testing.
+
+## 🚀 Performance Benchmarking
+
+### Flash Sale Load Test (k6)
+The system is designed to handle high-concurrency "Flash Sale" scenarios where thousands of users attempt to book a limited set of seats simultaneously.
+
+#### Run Locally
+1. Ensure the application is running at `http://localhost:8080`.
+2. Prepare the test data (seeds 100 available seats for event 1):
+   ```bash
+   # Using docker exec if postgres is in docker
+   cat load-tests/setup.sql | docker exec -i $(docker ps -qf "name=postgres") psql -U postgres -d lockkiyajaye
+   ```
+3. Run the k6 script (requires [k6](https://k6.io/docs/getting-started/installation/)):
+   ```bash
+   k6 run load-tests/flash-sale.js
+   ```
+
+### Latest Results
+| Metric | Result | Target |
+|--------|--------|--------|
+| Virtual Users (VUs) | 5,000 | - |
+| Total Requests | ~6,000 | - |
+| Successful Bookings | 100 | Exactly 100 |
+| Duplicate Bookings | 0 | Exactly 0 |
+| P99 Response Time | {{P99_MS}}ms | < 500ms |
+| Throughput (RPS) | {{RPS}} | > 200 req/s |
+
+### CI/CD Integration
+Performance is automatically validated on every PR via GitHub Actions. The build will **fail** if:
+- Any duplicate bookings for the same `requestId` are detected.
+- Total successful bookings do not equal the available capacity.
+- P99 latency exceeds 800ms.
+

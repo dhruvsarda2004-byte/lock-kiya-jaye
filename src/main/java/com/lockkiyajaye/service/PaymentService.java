@@ -141,16 +141,16 @@ public class PaymentService {
                         ));
 
                         domainEventPublisher.publish(new BookingCreatedEvent(
-                                UUID.randomUUID().toString(), seat.getId(), booking.getUser().getId(),
+                                UUID.randomUUID().toString(), booking.getEvent().getId(), seat.getId(), booking.getUser().getId(),
                                 booking.getUser().getMembershipTier().name(), booking.getIdempotencyKey(), Instant.now()
                         ));
 
                         domainEventPublisher.publish(new SeatStatusChangedEvent(
-                                UUID.randomUUID().toString(), seat.getId(), "LOCKED", "BOOKED", Instant.now()
+                                UUID.randomUUID().toString(), booking.getEvent().getId(), seat.getId(), "HELD", "BOOKED", Instant.now()
                         ));
 
                         domainEventPublisher.publish(new PaymentCompletedEvent(
-                                UUID.randomUUID().toString(), booking.getId(), seat.getId(), booking.getUser().getId(),
+                                UUID.randomUUID().toString(), booking.getEvent().getId(), booking.getId(), seat.getId(), booking.getUser().getId(),
                                 req.razorpayPaymentId(), payment.getAmountPaise(), Instant.now()
                         ));
                     }

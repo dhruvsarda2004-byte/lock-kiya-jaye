@@ -1,0 +1,80 @@
+name: k6 Load Test
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: lockkiyajaye
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: lock
+        ports:
+          - 5433:5432
+      redis:
+        image: redis:7.2-alpine
+        options: --command "redis-server --notify-keyspace-events Ex"
+        ports:
+          - 6379:6379
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up JDK 21
+      uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+        cache: 'maven'
+
+    - name: Set up Kafka
+      run: |
+        docker run -d --name zookeeper -p 2181:2181 -e ZOOKEEPER_CLIENT_PORT=2181 confluentinc/cp-zookeeper:7.6.1
+        docker run -d --name kafka -p 9092:9092 -e KAFKA_BROKER_ID=1 -e KAFKA_ZOOKEEPER_CONNECT=zookeeper:2181 -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:9092 -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 confluentinc/cp-kafka:7.6.1
+
+    - name: Build Application
+      run: mvn clean package -DskipTests
+
+    - name: Run Application in Background
+      run: |
+        java -jar target/*.jar \
+          --spring.datasource.url=jdbc:postgresql://localhost:5433/lockkiyajaye \
+          --spring.datasource.username=postgres \
+          --spring.datasource.password=lock \
+          --spring.data.redis.host=localhost \
+          --spring.kafka.bootstrap-servers=localhost:9092 \
+          --spring.profiles.active=test \
+          > app.log 2>&1 &
+
+    - name: Wait for Actuator Health Check
+      run: |
+        echo "Waiting for application to be healthy..."
+        for i in {1..20}; do
+          if curl -s http://localhost:8080/actuator/health | grep '"status":"UP"'; then
+            echo "Application is UP!"
+            exit 0
+          fi
+          echo "Attempt $i failed, retrying in 3s..."
+          sleep 3
+        done
+        echo "Application failed to start. Logs:"
+        cat app.log
+        exit 1
+
+    - name: Setup Load Test Data
+      run: |
+        docker exec -i $(docker ps -qf "name=postgres") psql -U postgres -d lockkiyajaye < load-tests/setup.sql
+
+    - name: Run k6 Load Test (CI Scaled Down to 500 VUs)
+      uses: grafana/k6-action@v0.3.1
+      with:
+        filename: load-tests/flash-sale.js
+        flags: --env VUS=500 --env BASE_URL=http://localhost:8080

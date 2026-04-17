@@ -530,7 +530,7 @@
 
                 let statusClass = 'seat-available';
                 if (s.status === 'BOOKED') statusClass = 'seat-booked';
-                if (s.status === 'LOCKED') statusClass = 'seat-locked';
+                if (s.status === 'HELD') statusClass = 'seat-locked';
                 if (s.status === 'WAITLISTED') statusClass = 'seat-waitlisted';
                 if (selectedSeatId == s.seatId && (s.status === 'AVAILABLE' || s.status === 'WAITLISTED')) statusClass = 'seat-selected';
 
@@ -543,7 +543,7 @@
                          class="seat ${statusClass}"
                          data-id="${s.seatId}" data-status="${s.status}"
                          title="Seat ${displayLabel}">
-                        ${s.status === 'LOCKED' ? '' : displayLabel}
+                        ${s.status === 'HELD' ? '' : displayLabel}
                     </div>
                 `;
             });
@@ -558,7 +558,7 @@
         }
 
         function selectSeat(id, label, status, pricePaise) {
-            if (status === 'BOOKED' || status === 'LOCKED') {
+            if (status === 'BOOKED' || status === 'HELD') {
                 logSystemEvent('REDIS', `Pessimistic check: Seat ${label} is currently locked/booked.`);
                 // add shake effect
                 const el = document.getElementById(`seat-${id}`);
@@ -751,7 +751,7 @@
             if (seatEl) {
                 // Log event
                 const label = seatEl.getAttribute('title').replace('Seat ', '');
-                if (update.status === 'LOCKED') logSystemEvent('REDIS', `Seat ${label} locked (ttl: 10m)`);
+                if (update.status === 'HELD') logSystemEvent('REDIS', `Seat ${label} locked (ttl: 10m)`);
                 else if (update.status === 'AVAILABLE') logSystemEvent('KAFKA', `Seat ${label} lock expired. Released to pool.`);
                 else logSystemEvent('CQRS', `Seat ${label} status updated to ${update.status}`);
 
@@ -770,7 +770,7 @@
                     seatEl.classList.add('seat-booked'); 
                     seatEl.textContent = label; 
                 }
-                else if (update.status === 'LOCKED') { 
+                else if (update.status === 'HELD') { 
                     seatEl.classList.add('seat-locked'); 
                     seatEl.textContent = ''; // animated lock handles display
                 }

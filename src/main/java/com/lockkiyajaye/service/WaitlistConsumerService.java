@@ -135,10 +135,10 @@ public class WaitlistConsumerService {
                     @Override
                     public void afterCommit() {
                         domainEventPublisher.publish(new WaitlistPromotedEvent(
-                            UUID.randomUUID().toString(), seatId, userId, Instant.now()
+                            UUID.randomUUID().toString(), eventId, seatId, userId, Instant.now()
                         ));
                         domainEventPublisher.publish(new SeatStatusChangedEvent(
-                            UUID.randomUUID().toString(), seatId, "AVAILABLE", "BOOKED", Instant.now()
+                            UUID.randomUUID().toString(), eventId, seatId, "AVAILABLE", "BOOKED", Instant.now()
                         ));
                     }
                 });

@@ -6,7 +6,8 @@ import java.time.Instant;
  * Event published when a user joins the waitlist for an event/seat.
  */
 public record WaitlistJoinedEvent(
-    String eventId,
+    String messageId,      // Unique Message UUID
+    Long eventId,         // Concert/Event Entity ID
     Long seatId,
     Long userId,
     int queuePosition,

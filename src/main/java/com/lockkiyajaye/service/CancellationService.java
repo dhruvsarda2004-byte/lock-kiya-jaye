@@ -59,10 +59,10 @@ public class CancellationService {
                     event.getSeatId(), event.getEventId(), null, "AVAILABLE", null, null, Instant.now()
                 ));
                 domainEventPublisher.publish(new BookingCancelledEvent(
-                    UUID.randomUUID().toString(), bookingId, event.getSeatId(), userId, Instant.now()
+                    UUID.randomUUID().toString(), event.getEventId(), bookingId, event.getSeatId(), userId, Instant.now()
                 ));
                 domainEventPublisher.publish(new SeatStatusChangedEvent(
-                    UUID.randomUUID().toString(), event.getSeatId(), "BOOKED", "AVAILABLE", Instant.now()
+                    UUID.randomUUID().toString(), event.getEventId(), event.getSeatId(), "BOOKED", "AVAILABLE", Instant.now()
                 ));
             }
         });

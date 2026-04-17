@@ -28,17 +28,17 @@ public class DomainEventPublisher {
      * @param event the domain event to publish
      */
     public void publish(DomainEvent event) {
-        String key = event.eventId();
+        String key = event.messageId();
         
-        log.debug("Publishing domain event: type={}, eventId={}", 
+        log.debug("Publishing domain event: type={}, messageId={}", 
             event.getClass().getSimpleName(), key);
 
         kafkaTemplate.send(topic, key, event)
             .whenComplete((result, ex) -> {
                 if (ex != null) {
-                    log.error("Failed to publish domain event: eventId={}", key, ex);
+                    log.error("Failed to publish domain event: messageId={}", key, ex);
                 } else {
-                    log.debug("Successfully published domain event: eventId={} offset={}", 
+                    log.debug("Successfully published domain event: messageId={} offset={}", 
                         key, result.getRecordMetadata().offset());
                 }
             });

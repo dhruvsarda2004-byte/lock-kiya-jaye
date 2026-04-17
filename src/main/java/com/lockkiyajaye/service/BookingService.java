@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.data.redis.core.RedisTemplate;
 import com.lockkiyajaye.dto.SeatStatusMessage;
 import com.lockkiyajaye.events.*;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.UUID;
 import java.time.LocalDateTime;
@@ -40,6 +41,7 @@ public class BookingService {
     private final RedisTemplate<String, String> redisTemplate; // java tool to talk to redis
     private final ObjectMapper objectMapper; // converts java into json and stores in redis , then json to java for read
                                              // back
+    private final MeterRegistry meterRegistry;
 
     private final UserRepository userRepository;
     private final SeatRepository seatRepository;
@@ -50,6 +52,7 @@ public class BookingService {
     private final DomainEventPublisher domainEventPublisher; // send events to kafka
     private final SeatBookingAttempt seatBookingAttempt;
     private final PaymentService paymentService;
+    private final ResilientActionService resilientActionService;
 
     @org.springframework.beans.factory.annotation.Value("${app.idempotency.ttl-hours}")
     private long idempotencyTtlHours;
@@ -64,9 +67,10 @@ public class BookingService {
         String idempotencyKey = request.getIdempotencyKey(); // extract key from the request
         String redisKey = idempotencyRedisKey(idempotencyKey); // convert it into redis format
 
-        String cached = redisTemplate.opsForValue().get(redisKey); // asks if we have seen this request before
+        String cached = resilientActionService.resilientGetCachedResponse(redisKey).orElse(null);
         if (cached != null) {
-            if ("PROCESSING".equals(cached)) { // case 1 : if its processing
+            meterRegistry.counter("idempotency.cache.hit", "type", "hit").increment();
+            if ("PROCESSING".equals(cached)) { 
                 return BookingResponse.builder()
                         .status("PROCESSING")
                         .message("Request is still processing. Please retry shortly.")
@@ -76,25 +80,19 @@ public class BookingService {
                         .build();
             }
             try {
-                return objectMapper.readValue(cached, BookingResponse.class); // convert cache into bookingresponse
-                                                                              // object
+                return objectMapper.readValue(cached, BookingResponse.class);
             } catch (Exception e) {
-                // Corrupt cache entry: fall through to processing path.
                 log.warn("Failed to deserialize idempotency cache key={}, value={}", redisKey, cached, e);
             }
         }
 
-        // Atomically mark as PROCESSING so duplicates immediately short-circuit.
-        // this is for: "I am starting now, everyone step back"
-        Boolean set = redisTemplate.opsForValue().setIfAbsent( // setIfAbsent : this method is atomic , usually we use
-                                                               // check then set but that can cause race conition ,
-                                                               // setIfAbsent does it in one step rather than 2
+        Boolean set = resilientActionService.resilientSetIdempotencyIfAbsent(
                 redisKey,
                 "PROCESSING",
-                idempotencyTtlHours,
-                TimeUnit.HOURS);
-        if (set == null || !set) { // failed to set the key which means someone else is already handling it
-            String existing = redisTemplate.opsForValue().get(redisKey); // asks redis what is stored for this request
+                idempotencyTtlHours);
+        if (set == null || !set) { 
+            meterRegistry.counter("idempotency.cache.hit", "type", "hit").increment();
+            String existing = resilientActionService.resilientGetCachedResponse(redisKey).orElse(null);
             if ("PROCESSING".equals(existing)) {
                 return BookingResponse.builder()
                         .status("PROCESSING")
@@ -111,6 +109,8 @@ public class BookingService {
                     log.warn("Failed to deserialize existing idempotency cache key={}", redisKey, e);
                 }
             }
+        } else {
+            meterRegistry.counter("idempotency.cache.hit", "type", "miss").increment();
         }
 
         Long eventId = request.getEventId();
@@ -147,16 +147,18 @@ public class BookingService {
 
             cacheIdempotencyResponse(redisKey, response);// stores the response in redis for any future requests
 
-            // Broadcast that the seat is now LOCKED out of the available pool
+            // Broadcast that the seat is now HELD out of the available pool
             broadcaster.broadcastSeatUpdate(new SeatStatusMessage(
-                    seatId, eventId, null, "LOCKED", userId, seat.getPricePaise(), Instant.now())); // websocket
+                    seatId, eventId, null, "HELD", userId, seat.getPricePaise(), Instant.now())); // websocket
                                                                                                     // boradcast
 
             domainEventPublisher.publish(new SeatStatusChangedEvent( // kafka event
-                    UUID.randomUUID().toString(), seatId, "AVAILABLE", "LOCKED", Instant.now()));
+                    UUID.randomUUID().toString(), eventId, seatId, "AVAILABLE", "HELD", Instant.now()));
 
+            meterRegistry.counter("booking.attempt.total", "result", "success").increment();
             return response;
         } catch (OptimisticLockException | ObjectOptimisticLockingFailureException e) {
+            meterRegistry.counter("booking.attempt.total", "result", "locked").increment();
             log.info("Optimistic lock failed for seatId={}, eventId={}, routing to waitlist. {}", seatId, eventId,
                     e.getMessage());
             return cacheWaitlistedAndReturn(user, eventId, userId, seatId, redisKey, idempotencyKey);// if the locking
@@ -180,6 +182,7 @@ public class BookingService {
                         .waitlistPosition(null)
                         .idempotencyKey(idempotencyKey)
                         .build();
+                meterRegistry.counter("booking.attempt.total", "result", "duplicate").increment();
                 cacheIdempotencyResponse(redisKey, response);
                 return response;
             }
@@ -194,7 +197,17 @@ public class BookingService {
             Long seatId,
             String redisKey,
             String idempotencyKey) {
-        WaitlistResponse wr = waitlistService.addToWaitlist(userId, eventId, seatId, user.getMembershipTier());
+        meterRegistry.counter("booking.attempt.total", "result", "waitlisted").increment();
+        WaitlistResponse wr = resilientActionService.resilientAddToWaitlist(userId, eventId, seatId, user.getMembershipTier());
+        
+        if ("WAITLIST_UNAVAILABLE".equals(wr.positionToken())) {
+            return BookingResponse.builder()
+                    .status("waitlist_unavailable")
+                    .message("The waitlist service is currently unavailable. Your request has been accepted, but you are not yet waitlisted.")
+                    .idempotencyKey(idempotencyKey)
+                    .build();
+        }
+
         Integer pos = waitlistService.getQueuePosition(userId, eventId);
 
         String message = "Seat not available. Added to waitlist. " +
@@ -214,7 +227,7 @@ public class BookingService {
 
         // Event fired directly — addToWaitlist's transaction is already committed
         domainEventPublisher.publish(new WaitlistJoinedEvent( // kafka event published for waitlist 
-                UUID.randomUUID().toString(), seatId, userId, pos, user.getMembershipTier().name(), Instant.now()));
+                UUID.randomUUID().toString(), eventId, seatId, userId, pos, user.getMembershipTier().name(), Instant.now()));
 
         return waitlisted;
     }
@@ -222,9 +235,9 @@ public class BookingService {
     private void cacheIdempotencyResponse(String redisKey, BookingResponse response) {
         try {
             String payload = objectMapper.writeValueAsString(response);
-            redisTemplate.opsForValue().set(redisKey, payload, idempotencyTtlHours, TimeUnit.HOURS);
+            resilientActionService.resilientSetIdempotency(redisKey, payload, idempotencyTtlHours);
         } catch (Exception e) {
-            log.warn("Failed to cache idempotency response for key={}", redisKey, e);
+            log.warn("Failed to prepare idempotency payload for key={}", redisKey, e);
         }
     }
 

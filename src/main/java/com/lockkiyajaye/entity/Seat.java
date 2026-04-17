@@ -29,8 +29,10 @@ public class Seat {
 
     public enum SeatStatus {
         AVAILABLE,
+        HELD,
+        LOCKED,
         BOOKED,
-        LOCKED
+        CANCELLED
     }
 
     @Id

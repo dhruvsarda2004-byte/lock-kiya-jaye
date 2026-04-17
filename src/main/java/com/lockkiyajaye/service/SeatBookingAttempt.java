@@ -51,7 +51,7 @@ public class SeatBookingAttempt {
 
         User user = userRepository.getReferenceById(userId);
 
-        seat.setStatus(Seat.SeatStatus.LOCKED);
+        seat.setStatus(Seat.SeatStatus.HELD);
         seatRepository.saveAndFlush(seat);
 
         Booking booking = new Booking();
